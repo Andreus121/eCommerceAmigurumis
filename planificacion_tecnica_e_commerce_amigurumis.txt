@@ -1,0 +1,346 @@
+================================================================================
+DOCUMENTO DE PLANIFICACIÓN TÉCNICA Y CONTEXTO DEL PROYECTO
+Proyecto: Plataforma E-Commerce y Gestión de Pedidos - Emprendimiento Amigurumis
+Stack Principal: Java (Spring Boot) + Python (FastAPI) + React (Bootstrap) + PostgreSQL
+================================================================================
+
+1. CONTEXTO DEL PROYECTO Y OBJETIVOS
+--------------------------------------------------------------------------------
+1.1 Objetivo de Negocio (Real):
+    Construir una plataforma web operativa para un emprendimiento de amigurumis
+    hechos a crochet (peluches artesanales). El negocio opera bajo dos modalidades:
+    a) Venta de piezas ya tejidas (Stock inmediato, generalmente pieza única).
+    b) Pedidos personalizados bajo demanda o reposición de piezas agotadas
+       (Cotización, tiempos de tejido, abono/pago final y envío).
+    Además, el sistema agiliza la difusión en grupos de ventas (WhatsApp,
+    Facebook, Instagram) generando gráficas promocionales automáticas con la
+    identidad visual de la marca, y entrega analítica de ventas y popularidad
+    en el panel del administrador.
+
+1.2 Objetivo Profesional (Portafolio / Mercado Laboral):
+    Consolidar un perfil Full-Stack / Backend con Java (Spring Boot) como núcleo
+    transaccional, Python (FastAPI) como microservicio de procesamiento de imágenes
+    y analítica de datos, y React con Bootstrap en el frontend. Todo esto demostrando:
+    - Modelado de datos relacional real y control de concurrencia (evitar doble venta).
+    - Integración con APIs externas (cotización de envíos en Chile).
+    - Comunicación entre servicios (Spring Boot <-> FastAPI).
+    - Seguridad con Spring Security + JWT (con arquitectura preparada para una
+      eventual migración a Keycloak en fases futuras) y despliegue bajo HTTPS.
+    - Trazabilidad de órdenes (invitados y registrados) y soporte post-venta.
+
+--------------------------------------------------------------------------------
+2. ARQUITECTURA GENERAL DEL SISTEMA
+--------------------------------------------------------------------------------
+El sistema sigue una arquitectura modular desacoplada compuesta por 4 piezas:
+
+[Frontend: React + Bootstrap 5]
+       |  (HTTPS / JSON REST)
+       v
+[Backend Core: Java 17/21 + Spring Boot] ---> [API Externa de Envíos (ej. Chilexpress/Multicourier)]
+       |                         |
+       | (JDBC / JPA)            | (HTTP REST interno)
+       v                         v
+[Base de Datos: PostgreSQL]   [Microservicio Python: FastAPI + Pillow + Pandas]
+                                 1) Generación dinámica de imágenes promocionales
+                                 2) Análisis de métricas de ventas y popularidad
+
+Responsabilidades por componente:
+- React + Bootstrap 5: Interfaz pública responsive (Sobre nosotros, Catálogo
+  filtrable por modalidad y tags, Modal de pedido rápido para productos sin
+  stock, Formulario de pedido personalizado con imagen de referencia, Cotizador
+  de envío en checkout, Seguimiento por código, Portal de soporte, Login/Registro
+  opcional) y Panel de Administración privado.
+- Spring Boot: Lógica de negocio, seguridad mediante Spring Security + JWT
+  (con contraseñas cifradas con BCrypt), gestión de inventario, máquina de
+  estados de pedidos, integración con API de envíos, gestión de tickets de
+  soporte y orquestación con el servicio Python.
+- PostgreSQL: Persistencia transaccional de usuarios, productos, órdenes (tanto
+  compras directas con stock como pedidos personalizados), ítems históricos,
+  configuración de cajas de envío y tickets de soporte.
+- Python (FastAPI + Pillow + Pandas): Microservicio con dos funciones claras:
+  1. Renderizar imágenes promocionales listas para publicar en grupos/redes
+     combinando una plantilla base (logo y redes) con la foto, precio y estado
+     del amigurumi.
+  2. Procesar métricas de negocio (ventas totales, ingresos por período,
+     proporción stock directo vs. personalizado, popularidad por producto/tags y
+     comunas frecuentes) para alimentar el dashboard del administrador.
+
+--------------------------------------------------------------------------------
+3. REGLAS DE NEGOCIO CLAVE
+--------------------------------------------------------------------------------
+3.1 Modalidades de Producto y Reposición:
+    - READY_STOCK (Listo para entrega): Piezas ya tejidas con stock disponible
+      (ej. 1 unidad). Requiere bloqueo de stock al confirmar/reservar orden para
+      evitar doble venta simultánea.
+    - Comportamiento al quedar sin stock (stock_quantity = 0): El producto no se
+      oculta del catálogo; permanece visible con el botón "Realizar pedido"
+      (si allow_backorder = true). Esto permite al cliente solicitar ese mismo
+      modelo de forma rápida sin llenar el formulario complejo de diseño desde
+      cero. El sistema advierte que tomará más días que una pieza lista y que
+      se le notificará cuando esté terminado (exigiendo correo o WhatsApp de
+      contacto para aviso manual). Esta solicitud entra en estado QUOTED.
+    - CUSTOM_ORDER (A pedido): Modelos base personalizables o solicitudes desde
+      cero (con descripción e imagen de referencia). Entran en estado QUOTED
+      hasta revisión y aprobación del administrador.
+    - Flexibilidad de catálogo: El administrador puede cambiar un producto entre
+      READY_STOCK y CUSTOM_ORDER (por ejemplo, si conserva el patrón exacto de
+      un personaje y decide ofrecerlo bajo pedido a futuro).
+
+3.2 Registro Unificado de Órdenes (Stock Directo y Personalizados):
+    - Toda compra de un producto con stock (una vez pagada) y todo pedido
+      personalizado confirmado quedan registrados como órdenes formales en la
+      tabla `orders` con su detalle en `order_items`.
+    - Esto garantiza trazabilidad completa para el cliente y constituye la
+      fuente de datos histórica que Python analizará para calcular métricas de
+      ventas, ingresos y popularidad.
+
+3.3 Compra con Cuenta vs. Invitado (Guest Checkout):
+    - No es obligatorio crear cuenta para comprar ni para cotizar, pero siempre
+      se exige correo electrónico y/o teléfono (WhatsApp) para notificaciones.
+    - Toda orden genera un código único legible (ej. AMI-2026-8492) para
+      consultar el estado del tejido y envío sin iniciar sesión.
+    - Si el usuario crea cuenta, sus órdenes quedan asociadas a su perfil para
+      ver historial y guardar su comuna predeterminada.
+
+3.4 Cálculo Volumétrico de Envíos:
+    - Los amigurumis son livianos, por lo que los couriers cobran por volumen.
+    - Cada producto tiene asignado un tamaño de caja estándar (SMALL, MEDIUM, LARGE)
+      con dimensiones fijas en cm (largo x ancho x alto) y peso estimado en kg.
+    - Al cotizar envío, Spring Boot toma las dimensiones de la caja correspondiente
+      y consulta la API del courier con comuna origen fija y comuna destino del cliente.
+
+3.5 Máquina de Estados de una Orden:
+    - Flujo Pedido Personalizado / Sin Stock:
+      QUOTED -> PENDING_INITIAL_PAYMENT -> PAID -> IN_CROCHET -> READY_TO_SHIP
+      -> PENDING_FINAL_PAYMENT -> SHIPPED -> DELIVERED
+    - Flujo Compra Directa con Stock:
+      PENDING_INITIAL_PAYMENT -> PAID -> READY_TO_SHIP -> SHIPPED -> DELIVERED
+    - Estado terminal alternativo: CANCELLED
+
+--------------------------------------------------------------------------------
+4. DISEÑO DE BASE DE DATOS (POSTGRESQL)
+--------------------------------------------------------------------------------
+Tabla: users
+- id                  BIGSERIAL PRIMARY KEY
+- name                VARCHAR(120) NOT NULL
+- email               VARCHAR(150) UNIQUE NOT NULL
+- password_hash       VARCHAR(255) NOT NULL
+- role                VARCHAR(20) NOT NULL DEFAULT 'CUSTOMER' -- CUSTOMER, ADMIN
+- phone               VARCHAR(30)
+- default_comuna_code VARCHAR(20)
+- created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+Tabla: box_presets (Parametrización de cajas para API de envíos)
+- code                VARCHAR(20) PRIMARY KEY -- SMALL, MEDIUM, LARGE
+- length_cm           DECIMAL(5,2) NOT NULL
+- width_cm            DECIMAL(5,2) NOT NULL
+- height_cm           DECIMAL(5,2) NOT NULL
+- estimated_weight_kg DECIMAL(5,2) NOT NULL
+
+Tabla: products
+- id                  BIGSERIAL PRIMARY KEY
+- name                VARCHAR(150) NOT NULL
+- slug                VARCHAR(170) UNIQUE NOT NULL -- Identificador URL amigable (ej. zorro-crochet-20cm)
+- tags                TEXT[] -- Arreglo de palabras clave para búsqueda y filtros (ej. {'zorro','bosque','anime'})
+- description         TEXT
+- price_clp           INTEGER NOT NULL
+- sale_mode           VARCHAR(20) NOT NULL -- READY_STOCK, CUSTOM_ORDER
+- stock_quantity      INTEGER NOT NULL DEFAULT 0
+- allow_backorder     BOOLEAN NOT NULL DEFAULT TRUE -- Permite botón rápido "Realizar pedido" cuando stock = 0
+- height_cm           INTEGER
+- box_preset_code     VARCHAR(20) REFERENCES box_presets(code)
+- image_url           TEXT NOT NULL
+- active              BOOLEAN DEFAULT TRUE
+- created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+Tabla: orders (Cabecera de toda compra directa o pedido personalizado)
+- id                      BIGSERIAL PRIMARY KEY
+- tracking_code           VARCHAR(25) UNIQUE NOT NULL
+- user_id                 BIGINT REFERENCES users(id) NULL -- NULL si compra como invitado
+- customer_name           VARCHAR(120) NOT NULL
+- customer_email          VARCHAR(150) NOT NULL
+- customer_phone          VARCHAR(30) NOT NULL -- WhatsApp/Teléfono obligatorio para avisos
+- order_type              VARCHAR(20) NOT NULL -- READY_STOCK, CUSTOM_ORDER, BACKORDER_MODEL
+- description             VARCHAR(500) -- Detalles o especificaciones solicitadas por el cliente
+- reference_image_url     TEXT -- URL de imagen de referencia subida por el usuario (si aplica)
+- status                  VARCHAR(30) NOT NULL
+- subtotal_clp            INTEGER NOT NULL
+- shipping_cost_clp       INTEGER NOT NULL DEFAULT 0
+- total_clp               INTEGER NOT NULL
+- shipping_carrier        VARCHAR(60)
+- shipping_service        VARCHAR(80)
+- destination_comuna_code VARCHAR(20)
+- destination_address     TEXT
+- created_at              TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+- updated_at              TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+Tabla: order_items (Detalle de productos por orden y respaldo de precio histórico)
+- id                  BIGSERIAL PRIMARY KEY
+- order_id            BIGINT REFERENCES orders(id) ON DELETE CASCADE
+- product_id          BIGINT REFERENCES products(id) NULL -- NULL si es un pedido 100% desde cero sin modelo previo
+- quantity            INTEGER NOT NULL
+- unit_price_clp      INTEGER NOT NULL
+
+Tabla: support_tickets
+- id                  BIGSERIAL PRIMARY KEY
+- order_id            BIGINT REFERENCES orders(id) NULL
+- tracking_code       VARCHAR(25)
+- contact_email       VARCHAR(150) NOT NULL
+- issue_type          VARCHAR(30) NOT NULL -- PAYMENT_ERROR, SHIPPING, PRODUCT, OTHER
+- status              VARCHAR(20) NOT NULL DEFAULT 'OPEN' -- OPEN, IN_REVIEW, RESOLVED
+- customer_message    TEXT NOT NULL
+- admin_response      TEXT
+- created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+--------------------------------------------------------------------------------
+5. CONTRATO DE ENDPOINTS PRINCIPALES
+--------------------------------------------------------------------------------
+5.1 Backend Spring Boot (/api/v1)
+
+[Autenticación - Spring Security + JWT]
+- POST /api/v1/auth/register
+       Registro opcional de clientes (hash con BCrypt).
+- POST /api/v1/auth/login
+       Autenticación de CUSTOMER y ADMIN; retorna token JWT y rol.
+
+[Públicos - Catálogo y Contenido]
+- GET  /api/v1/products?mode={READY_STOCK|CUSTOM_ORDER}&tag={tag}&search={texto}
+       Lista productos activos filtrables por modalidad, tags o búsqueda.
+- GET  /api/v1/products/{slug}
+       Detalle de un amigurumi específico.
+
+[Públicos - Integración API Envíos]
+- GET  /api/v1/shipping/comunas?search={texto}
+       Retorna comunas válidas (cacheadas desde la API del courier).
+- POST /api/v1/shipping/quote
+       Body: { "destinationComunaCode": "STGO", "items": [{"productId": 1, "qty": 1}] }
+       Resp: Lista de tarifas [{ "carrier": "Chilexpress", "service": "Prioritario", "priceClp": 4500, "etaDays": 2 }]
+
+[Públicos / Autenticados - Órdenes, Pedidos Rápidos y Seguimiento]
+- POST /api/v1/orders
+       Soporta 3 flujos: compra directa con stock (descuenta inventario con bloqueo),
+       pedido rápido de modelo agotado (BACKORDER_MODEL -> QUOTED) y pedido
+       personalizado desde cero con descripción e imagen de referencia (CUSTOM_ORDER -> QUOTED).
+- GET  /api/v1/orders/track/{trackingCode}
+       Consulta estado actual y datos básicos sin login.
+- GET  /api/v1/orders/my (Requiere JWT CUSTOMER)
+       Historial completo de pedidos del usuario autenticado.
+
+[Públicos - Soporte]
+- POST /api/v1/tickets
+       Crea ticket de soporte asociado opcionalmente a un trackingCode.
+- GET  /api/v1/tickets/{id}?email={contactEmail}
+       Permite al cliente revisar si su reporte ya tiene respuesta del administrador.
+
+[Administración - Requiere JWT ADMIN]
+- POST   /api/v1/admin/products
+- PUT    /api/v1/admin/products/{id}
+- PATCH  /api/v1/admin/products/{id}/mode (Alternar entre READY_STOCK y CUSTOM_ORDER)
+- PATCH  /api/v1/admin/orders/{id}/status
+- PATCH  /api/v1/admin/orders/{id}/quote (Fijar precio final y abono en pedidos a medida)
+- GET    /api/v1/admin/tickets
+- PATCH  /api/v1/admin/tickets/{id}/reply
+- POST   /api/v1/admin/products/{id}/generate-promo
+         Orquesta la llamada al microservicio Python para generar gráfica de difusión.
+- GET    /api/v1/admin/analytics/summary
+         Consulta métricas procesadas por el microservicio Python para el dashboard.
+
+5.2 Microservicio Python - FastAPI (Puerto interno, ej. 8001)
+
+- GET  /health
+       Verificación de estado del servicio.
+- POST /api/promo/generate
+       Request JSON:
+       {
+         "product_name": "Zorro Bosque Encantado",
+         "price_clp": 18990,
+         "badge_text": "DISPONIBLE - PIEZA ÚNICA",
+         "height_cm": 20,
+         "image_url": "https://...",
+         "template_format": "SQUARE_1080" // o "STORY_1080x1920"
+       }
+       Proceso interno (Pillow):
+       1. Carga plantilla base (assets/template_square.png) con logo y redes en esquina.
+       2. Descarga/abre la imagen del producto y la ajusta proporcionalmente.
+       3. Dibuja nombre, precio formateado ($18.990), altura y etiqueta.
+       4. Retorna bytes de imagen (Content-Type: image/png).
+- GET  /api/analytics/dashboard?period={30d|90d|all}
+       Proceso interno (Pandas + SQLAlchemy/Psycopg):
+       1. Consulta órdenes pagadas y completadas desde PostgreSQL.
+       2. Calcula ingresos totales, ticket promedio, productos/tags más vendidos,
+          solicitudes de reposición (modelos sin stock más pedidos) y comunas top.
+       3. Retorna JSON estructurado para renderizar gráficos en el panel admin de React.
+
+--------------------------------------------------------------------------------
+6. ASPECTOS TÉCNICOS CRÍTICOS A CUIDAR (NIVEL PROFESIONAL)
+--------------------------------------------------------------------------------
+1. Concurrencia en Stock Único (Spring Boot):
+   En el servicio de creación de órdenes para productos READY_STOCK, utilizar
+   @Transactional y bloqueo pesimista en el repositorio JPA:
+   @Lock(LockModeType.PESSIMISTIC_WRITE)
+   Optional<Product> findByIdForUpdate(Long id);
+   Esto garantiza que si dos usuarios presionan "Comprar" al mismo segundo sobre
+   el último amigurumi disponible, uno completa la orden y el otro recibe un
+   error controlado ("Producto recién agotado, puedes solicitarlo a pedido").
+
+2. Seguridad (Spring Security + JWT) y Preparación para HTTPS / Keycloak:
+   - Implementar autenticación stateless con JWT y contraseñas encriptadas con
+     BCryptPasswordEncoder.
+   - Mantener la lógica de autorización desacoplada en Spring Security (roles
+     ROLE_CUSTOMER y ROLE_ADMIN) para facilitar una posible migración futura a
+     Keycloak (OAuth2 Resource Server) si el proyecto escala.
+   - Configurar CORS explícito en Spring Boot y preparar el despliegue detrás de
+     un reverse proxy (Nginx o Caddy) con certificados TLS/SSL (Let's Encrypt)
+     para operar bajo HTTPS desde el primer lanzamiento.
+
+3. Resiliencia ante API Externa de Envíos:
+   - Usar RestClient (Spring Boot 3.2+) con timeouts configurados (ej. 5 segundos).
+   - Implementar manejo de excepciones (@ControllerAdvice) para que, si la API
+     del courier falla o tarda demasiado, el checkout no se bloquee y ofrezca
+     "Envío por confirmar / Retiro a convenir".
+   - Cachear el listado de comunas con @Cacheable para no saturar la API externa.
+
+4. Almacenamiento de Imágenes:
+   - Tanto para fotos de productos como para imágenes de referencia subidas por
+     clientes en pedidos personalizados, definir almacenamiento local en volumen
+     persistente (en desarrollo/Docker) o bucket compatible con S3/Cloudinary en
+     producción, guardando solo la URL en PostgreSQL.
+
+5. Dockerización para Portafolio y Despliegue:
+   Incluir un archivo docker-compose.yml en la raíz que levante:
+   - db (PostgreSQL)
+   - backend-java (Spring Boot)
+   - service-python (FastAPI)
+   - frontend (React + Bootstrap)
+   - reverse-proxy (Nginx/Caddy para enrutamiento y soporte HTTPS en producción)
+
+--------------------------------------------------------------------------------
+7. HOJA DE RUTA DE IMPLEMENTACIÓN (SPRINT BY SPRINT)
+--------------------------------------------------------------------------------
+Sprint 1: Base de Datos, Seguridad Base y Core Backend (Spring Boot)
+- Configurar proyecto Spring Boot (Web, Data JPA, PostgreSQL, Validation, Security).
+- Crear entidades, migraciones/scripts SQL y datos iniciales de box_presets.
+- Implementar Spring Security + JWT (registro/login opcional y usuario ADMIN).
+- Implementar CRUD de productos (con slug, tags y allow_backorder) y creación/consulta
+  de órdenes (compra directa con bloqueo de stock, pedido rápido sin stock y pedido
+  personalizado con imagen de referencia).
+
+Sprint 2: Integración API de Envíos y Soporte
+- Registrarse en portal de desarrolladores de courier (ej. Chilexpress Developers).
+- Implementar cliente HTTP para comunas y cotización de tarifas usando box_presets.
+- Implementar módulo de tickets de soporte vinculados a órdenes.
+
+Sprint 3: Microservicio en Python (FastAPI + Pillow + Pandas)
+- Diseñar plantillas base PNG con logo y redes sociales de la marca.
+- Construir endpoint POST /api/promo/generate con Pillow.
+- Construir endpoint GET /api/analytics/dashboard con Pandas leyendo órdenes de PostgreSQL.
+- Conectar Spring Boot con FastAPI mediante RestClient.
+
+Sprint 4: Frontend en React + Bootstrap y Despliegue HTTPS con Docker
+- Construir vistas públicas con React + Bootstrap 5: Inicio/Sobre nosotros, Catálogo
+  con filtros y botón rápido de pedido en agotados, Pedido Personalizado, Checkout
+  con cotizador de envío, Seguimiento por código y Soporte.
+- Construir Panel Admin: gestión de pedidos, estados, cotizaciones, tickets,
+  descarga de imagen promocional y dashboard de métricas.
+- Configurar docker-compose.yml, proxy inverso con HTTPS y documentación en README.md.
+================================================================================
