@@ -13,12 +13,15 @@ import java.util.List;
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
+    // Conection to the UserRepository to fetch user details from the database.
     private final UserRepository userRepository;
 
+    // Constructor
     public CustomUserDetailsService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
+    // Loads the user details by email (username) for authentication purposes.
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(email)

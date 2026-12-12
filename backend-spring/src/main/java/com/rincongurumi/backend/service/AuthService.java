@@ -6,7 +6,6 @@ import com.rincongurumi.backend.dto.RegisterRequest;
 import com.rincongurumi.backend.entity.User;
 import com.rincongurumi.backend.enums.Role;
 import com.rincongurumi.backend.repository.UserRepository;
-import com.rincongurumi.backend.service.JwtService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
