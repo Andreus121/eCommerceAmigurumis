@@ -1,6 +1,6 @@
-package com.rincongurumi.backend.domain.entity;
+package com.rincongurumi.backend.entity;
 
-import com.rincongurumi.backend.domain.enums.Role;
+import com.rincongurumi.backend.enums.Role;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 

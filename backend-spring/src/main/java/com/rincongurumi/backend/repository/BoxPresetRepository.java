@@ -1,6 +1,6 @@
-package com.rincongurumi.backend.domain.repository;
+package com.rincongurumi.backend.repository;
 
-import com.rincongurumi.backend.domain.entity.BoxPreset;
+import com.rincongurumi.backend.entity.BoxPreset;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

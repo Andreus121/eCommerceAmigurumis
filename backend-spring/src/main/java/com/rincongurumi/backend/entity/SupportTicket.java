@@ -1,7 +1,7 @@
-package com.rincongurumi.backend.domain.entity;
+package com.rincongurumi.backend.entity;
 
-import com.rincongurumi.backend.domain.enums.IssueType;
-import com.rincongurumi.backend.domain.enums.TicketStatus;
+import com.rincongurumi.backend.enums.IssueType;
+import com.rincongurumi.backend.enums.TicketStatus;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 

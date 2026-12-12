@@ -1,7 +1,7 @@
-package com.rincongurumi.backend.domain.entity;
+package com.rincongurumi.backend.entity;
 
-import com.rincongurumi.backend.domain.enums.OrderStatus;
-import com.rincongurumi.backend.domain.enums.OrderType;
+import com.rincongurumi.backend.enums.OrderStatus;
+import com.rincongurumi.backend.enums.OrderType;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;

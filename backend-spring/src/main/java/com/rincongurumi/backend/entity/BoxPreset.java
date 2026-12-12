@@ -1,4 +1,4 @@
-package com.rincongurumi.backend.domain.entity;
+package com.rincongurumi.backend.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;

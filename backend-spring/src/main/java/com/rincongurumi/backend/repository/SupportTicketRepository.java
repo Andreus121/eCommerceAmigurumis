@@ -1,7 +1,7 @@
-package com.rincongurumi.backend.domain.repository;
+package com.rincongurumi.backend.repository;
 
-import com.rincongurumi.backend.domain.entity.SupportTicket;
-import com.rincongurumi.backend.domain.enums.TicketStatus;
+import com.rincongurumi.backend.entity.SupportTicket;
+import com.rincongurumi.backend.enums.TicketStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

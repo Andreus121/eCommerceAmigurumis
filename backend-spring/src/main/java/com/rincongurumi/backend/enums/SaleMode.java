@@ -1,4 +1,4 @@
-package com.rincongurumi.backend.domain.enums;
+package com.rincongurumi.backend.enums;
 
 public enum SaleMode {
     READY_STOCK,

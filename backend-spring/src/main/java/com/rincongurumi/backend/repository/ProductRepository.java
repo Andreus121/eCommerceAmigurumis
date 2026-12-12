@@ -1,7 +1,7 @@
-package com.rincongurumi.backend.domain.repository;
+package com.rincongurumi.backend.repository;
 
-import com.rincongurumi.backend.domain.entity.Product;
-import com.rincongurumi.backend.domain.enums.SaleMode;
+import com.rincongurumi.backend.entity.Product;
+import com.rincongurumi.backend.enums.SaleMode;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;

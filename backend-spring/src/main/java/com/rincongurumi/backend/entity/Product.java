@@ -1,6 +1,6 @@
-package com.rincongurumi.backend.domain.entity;
+package com.rincongurumi.backend.entity;
 
-import com.rincongurumi.backend.domain.enums.SaleMode;
+import com.rincongurumi.backend.enums.SaleMode;
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import org.hibernate.annotations.Type;

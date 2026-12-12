@@ -1,7 +1,7 @@
-package com.rincongurumi.backend.domain.repository;
+package com.rincongurumi.backend.repository;
 
-import com.rincongurumi.backend.domain.entity.Order;
-import com.rincongurumi.backend.domain.enums.OrderStatus;
+import com.rincongurumi.backend.entity.Order;
+import com.rincongurumi.backend.enums.OrderStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
