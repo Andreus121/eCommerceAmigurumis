@@ -1,0 +1,128 @@
+================================================================================
+PLANIFICACIÓN DEL MVP (PRODUCTO MÍNIMO VIABLE)
+Proyecto: RinconGurumi - Plataforma E-Commerce y Gestión de Pedidos
+Stack: Java (Spring Boot) + Python (FastAPI + Pillow) + React (Bootstrap 5) + PostgreSQL
+================================================================================
+
+1. DEFINICIÓN Y OBJETIVO DEL MVP
+--------------------------------------------------------------------------------
+El objetivo de este MVP es tener una primera versión funcional de extremo a extremo
+que permita operar ventas reales de amigurumis y demostrar la arquitectura entre
+Java, Python, React y PostgreSQL, dejando las integraciones secundarias para
+una fase posterior (Post-MVP).
+
+1.1 Qué INCLUYE el MVP (Alcance Core):
+    - Catálogo público con filtro básico por modalidad (READY_STOCK / CUSTOM_ORDER)
+      y búsqueda por nombre/tags.
+    - Flujo de compra directa para piezas con stock único (con bloqueo pesimista
+      para evitar doble venta).
+    - Flujo de solicitud rápida ("Realizar pedido") cuando una pieza queda sin
+      stock, y formulario simple de pedido personalizado (descripción, imagen
+      de referencia opcional y datos de contacto obligatorios).
+    - Compra y pedidos como invitado (sin login obligatorio) + registro/login
+      opcional con Spring Security + JWT (roles CUSTOMER y ADMIN).
+    - Seguimiento público de orden mediante código único (trackingCode).
+    - Panel de administración básico: crear/editar productos, alternar modalidad,
+      revisar órdenes, fijar precio a pedidos cotizados y avanzar estados.
+    - Microservicio Python (FastAPI + Pillow) operativo para generar la imagen
+      promocional de un producto sobre una plantilla base con logo y redes.
+    - Frontend funcional en React + Bootstrap 5 conectado a ambos servicios.
+
+1.2 Qué queda FUERA del MVP (Fase 2 / Post-MVP):
+    - Integración con API externa de couriers (en el MVP el envío se maneja con
+      tarifa fija o "Por confirmar / Retiro a convenir").
+    - Módulo de analítica de ventas y dashboard estadístico en Python con Pandas.
+    - Sistema completo de tickets de soporte post-venta.
+    - Pipeline completo de despliegue continuo a Docker Hub y configuración
+      avanzada de proxy inverso HTTPS en producción.
+
+--------------------------------------------------------------------------------
+2. ARQUITECTURA MÍNIMA VIABLE
+--------------------------------------------------------------------------------
+[React + Bootstrap 5]
+       |  (HTTP / JSON REST)
+       v
+[Spring Boot (Java 21)] --------> [FastAPI + Pillow (Python)]
+       |                            (Generación de imagen promo PNG)
+       v
+[PostgreSQL 16]
+
+--------------------------------------------------------------------------------
+3. HOJA DE RUTA DEL MVP (SPRINT POR SPRINT)
+--------------------------------------------------------------------------------
+
+SPRINT 1: Núcleo Backend y Base de Datos (Spring Boot + PostgreSQL)
+------------------------------------------------------------------
+Objetivo: Tener la API principal levantada en Docker, con esquema SQL versionado,
+seguridad JWT, catálogo y flujo completo de órdenes y tracking.
+
+- Paso 1.1: Estructura del repositorio (`backend-spring`, `service-python`,
+  `frontend-react`), `docker-compose.yml` con PostgreSQL 16 y esqueleto Spring Boot.
+- Paso 1.2: Migraciones SQL con Flyway (`V1__create_schema.sql`, `V2__seed_data.sql`),
+  entidades JPA, enums y repositorios validados contra PostgreSQL.
+- Paso 1.3: Seguridad con Spring Security + JWT (registro/login, BCrypt,
+  protección de rutas `/api/v1/admin/**` y `/api/v1/orders/my`).
+- Paso 1.4: Endpoints de Catálogo (`GET /api/v1/products`, detalle por `slug`,
+  y CRUD admin con alternancia entre `READY_STOCK` y `CUSTOM_ORDER`).
+- Paso 1.5: Endpoints de Órdenes (`POST /api/v1/orders` cubriendo compra con stock
+  bloqueado, pedido rápido de producto agotado y pedido personalizado;
+  `GET /api/v1/orders/track/{trackingCode}`; gestión de estados y cotización en admin).
+- Paso 1.6 (CI básico): Workflow de GitHub Actions que compile el backend y
+  ejecute pruebas en cada Pull Request hacia `dev` y `main`.
+
+SPRINT 2: Microservicio de Gráficas Promocionales (Python + FastAPI + Pillow)
+-----------------------------------------------------------------------------
+Objetivo: Automatizar la creación de imágenes listas para publicar en grupos
+de difusión (WhatsApp, Instagram, Facebook) a partir de los productos del catálogo.
+
+- Paso 2.1: Crear estructura en `service-python/` con FastAPI, Pillow y
+  `Dockerfile`, integrándolo en `docker-compose.yml`.
+- Paso 2.2: Preparar plantilla base PNG (`1080x1080` y/o `1080x1920`) con logo
+  y redes sociales de RinconGurumi, e implementar `POST /api/promo/generate`.
+- Paso 2.3: Conectar Spring Boot con FastAPI mediante `RestClient` en el endpoint
+  `POST /api/v1/admin/products/{id}/generate-promo` para devolver la imagen al admin.
+
+SPRINT 3: Frontend Mínimo Viable (React + Bootstrap 5)
+------------------------------------------------------
+Objetivo: Construir las vistas esenciales para que un cliente pueda navegar,
+comprar o pedir a medida, y el administrador pueda gestionar pedidos y descargar
+gráficas promocionales.
+
+- Paso 3.1: Configurar proyecto React + Bootstrap 5, enrutamiento base y cliente
+  HTTP (Axios/Fetch) con manejo de token JWT.
+- Paso 3.2: Vistas públicas del cliente:
+  * Inicio / Sobre nosotros.
+  * Catálogo con filtro por modalidad, búsqueda y botón "Realizar pedido" en
+    productos sin stock.
+  * Vista/Modal de compra rápida, pedido rápido de agotado y pedido personalizado.
+  * Consulta pública de seguimiento por `trackingCode`.
+  * Login / Registro opcional e historial de compras (`/mis-pedidos`).
+- Paso 3.3: Panel de Administración:
+  * Gestión de productos (crear, editar, cambiar stock y modalidad).
+  * Botón para generar y descargar la imagen promocional desde Python.
+  * Lista de órdenes con actualización de estado y fijación de precio en cotizaciones.
+
+SPRINT 4: Integración Final, Pruebas End-to-End y Cierre del MVP
+----------------------------------------------------------------
+Objetivo: Verificar que los 4 contenedores funcionen juntos sin errores y dejar
+el repositorio listo para demostración o primer despliegue.
+
+- Paso 4.1: Probar el flujo completo en `docker compose up --build` (crear
+  producto -> generar promo PNG -> comprar stock único -> intentar recompra
+  como pedido -> aprobar cotización y avanzar estados -> consultar tracking).
+- Paso 4.2: Documentar en `README.md` la arquitectura del MVP, credenciales de
+  prueba, variables de entorno (`.env.example`) y capturas del sistema.
+- Paso 4.3: Merge final de `dev` a `main` y creación del tag `v1.0.0-mvp`.
+
+--------------------------------------------------------------------------------
+4. CRITERIOS DE ÉXITO PARA DAR POR TERMINADO EL MVP
+--------------------------------------------------------------------------------
+1. Un visitante sin cuenta puede comprar un amigurumi disponible o solicitar
+   uno agotado/personalizado y consultar su avance usando solo el `trackingCode`.
+2. Dos compras simultáneas sobre una pieza con `stock = 1` no generan doble
+   venta; la segunda recibe aviso controlado y opción de pedido bajo demanda.
+3. El administrador puede generar y descargar en un clic una gráfica promocional
+   con logo, redes, foto y precio del producto procesada por Python.
+4. Todo el entorno (PostgreSQL, Spring Boot, FastAPI y React) levanta de forma
+   reproducible con Docker Compose.
+================================================================================
