@@ -1,9 +1,9 @@
 package com.rincongurumi.backend.entity;
 
 import com.rincongurumi.backend.enums.SaleMode;
-import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
-import org.hibernate.annotations.Type;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,8 +22,8 @@ public class Product {
     @Column(nullable = false, unique = true, length = 170)
     private String slug;
 
-    // Mapeo del arreglo TEXT[] de PostgreSQL como List<String>
-    @Type(ListArrayType.class)
+    // Mapeo nativo de Hibernate 6 para arreglo TEXT[] de PostgreSQL
+    @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(columnDefinition = "text[]")
     private List<String> tags;
 
